@@ -10,16 +10,12 @@ const scoreEl = document.getElementById("score");
 const highScoreEl = document.getElementById("high-score");
 const statusEl = document.getElementById("game-status");
 const difficultySelect = document.getElementById("difficulty-select");
-const muteBtn = document.getElementById("mute-btn");
 
 const overlay = document.getElementById("overlay");
 const overlayTitle = document.getElementById("overlay-title");
 const overlaySubtitle = document.getElementById("overlay-subtitle");
 const countdownEl = document.getElementById("countdown-display");
 const startBtn = document.getElementById("start-btn");
-const pauseBtn = document.getElementById("pause-btn");
-const restartBtn = document.getElementById("restart-btn");
-const dpadButtons = document.querySelectorAll(".dpad-btn");
 
 // Grid configuration
 const GRID_SIZE = 20;
@@ -49,61 +45,13 @@ let highScore = Number(localStorage.getItem("snakeHighScore")) || 0;
 let gameState = "ready"; // "ready" | "countdown" | "playing" | "paused" | "gameover"
 let gameLoopId = null;
 let countdownTimerId = null;
-let isMuted = localStorage.getItem("snakeMuted") === "true";
 let eatFlashFrames = 0;
 
 // Touch swipe tracking
 let touchStartX = 0;
 let touchStartY = 0;
 
-// Web Audio API context (created lazily on user interaction)
-let audioCtx = null;
-
 highScoreEl.textContent = highScore;
-updateMuteUI();
-
-function getAudioContext() {
-  if (!audioCtx) {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (AudioContextClass) {
-      audioCtx = new AudioContextClass();
-    }
-  }
-  if (audioCtx && audioCtx.state === "suspended") {
-    audioCtx.resume();
-  }
-  return audioCtx;
-}
-
-function playTone(freq, duration, type = "sine", volume = 0.12) {
-  if (isMuted) return;
-  const ctxAudio = getAudioContext();
-  if (!ctxAudio) return;
-
-  const osc = ctxAudio.createOscillator();
-  const gain = ctxAudio.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, ctxAudio.currentTime);
-
-  gain.gain.setValueAtTime(volume, ctxAudio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, ctxAudio.currentTime + duration);
-
-  osc.connect(gain);
-  gain.connect(ctxAudio.destination);
-
-  osc.start();
-  osc.stop(ctxAudio.currentTime + duration);
-}
-
-function playEatSound() {
-  playTone(580, 0.08, "triangle", 0.14);
-  setTimeout(() => playTone(820, 0.1, "triangle", 0.12), 50);
-}
-
-function playGameOverSound() {
-  playTone(260, 0.16, "sawtooth", 0.12);
-  setTimeout(() => playTone(180, 0.25, "sawtooth", 0.12), 140);
-}
 
 function setGameState(nextState) {
   gameState = nextState;
@@ -129,8 +77,6 @@ function initBoard() {
   score = 0;
   eatFlashFrames = 0;
   scoreEl.textContent = score;
-  pauseBtn.textContent = "Pause";
-  pauseBtn.disabled = true;
   spawnFood();
   draw();
 }
@@ -174,7 +120,6 @@ function startCountdown() {
   function step() {
     if (count > 0) {
       countdownEl.textContent = count;
-      playTone(440, 0.07, "sine", 0.08);
       count -= 1;
       countdownTimerId = setTimeout(step, 650);
     } else {
@@ -182,8 +127,6 @@ function startCountdown() {
       startBtn.classList.remove("hidden");
       overlay.classList.add("hidden");
       setGameState("playing");
-      pauseBtn.disabled = false;
-      playTone(660, 0.1, "sine", 0.1);
       scheduleNextTick();
     }
   }
@@ -240,7 +183,6 @@ function tick() {
     scoreEl.classList.add("pop");
 
     eatFlashFrames = 4;
-    playEatSound();
 
     if (score > highScore) {
       highScore = score;
@@ -259,8 +201,6 @@ function tick() {
 function endGame() {
   clearTimers();
   setGameState("gameover");
-  pauseBtn.disabled = true;
-  playGameOverSound();
 
   overlayTitle.textContent = "Game Over";
   overlaySubtitle.textContent = `Final Score: ${score} | Best: ${highScore}`;
@@ -274,7 +214,6 @@ function togglePause() {
   if (gameState === "playing") {
     clearTimeout(gameLoopId);
     setGameState("paused");
-    pauseBtn.textContent = "Resume";
     overlayTitle.textContent = "Paused";
     overlaySubtitle.textContent = "Press Space or Resume to continue";
     startBtn.textContent = "Resume";
@@ -283,7 +222,6 @@ function togglePause() {
     overlay.classList.remove("hidden");
   } else if (gameState === "paused") {
     setGameState("playing");
-    pauseBtn.textContent = "Pause";
     overlay.classList.add("hidden");
     scheduleNextTick();
   }
@@ -384,10 +322,6 @@ function queueDirection(nextDir) {
   }
 }
 
-function updateMuteUI() {
-  muteBtn.textContent = isMuted ? "Sound: OFF" : "Sound: ON";
-}
-
 // Keyboard controls
 document.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
@@ -408,14 +342,6 @@ document.addEventListener("keydown", (e) => {
       togglePause();
     }
   }
-});
-
-// On-screen D-pad controls
-dpadButtons.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const dir = DIRECTIONS[btn.dataset.dir];
-    if (dir) queueDirection(dir);
-  });
 });
 
 // Touch swipe controls on the board
@@ -460,15 +386,6 @@ startBtn.addEventListener("click", () => {
   } else if (gameState === "ready" || gameState === "gameover") {
     startCountdown();
   }
-});
-
-pauseBtn.addEventListener("click", togglePause);
-restartBtn.addEventListener("click", startCountdown);
-
-muteBtn.addEventListener("click", () => {
-  isMuted = !isMuted;
-  localStorage.setItem("snakeMuted", String(isMuted));
-  updateMuteUI();
 });
 
 // Initial render
